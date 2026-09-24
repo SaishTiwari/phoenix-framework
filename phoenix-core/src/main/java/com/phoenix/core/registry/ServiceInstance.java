@@ -9,6 +9,8 @@ public class ServiceInstance {
 
     private ServiceStatus status;
 
+    private volatile long lastHeartbeat;  //volatile ensures that changes to lastHeartbeat are visible across threads rather than one thread potentially reading an outdated value.
+
     public ServiceInstance(String serviceId,
                            String serviceName,
                            String host,
@@ -19,6 +21,7 @@ public class ServiceInstance {
         this.host = host;
         this.port = port;
         this.status = ServiceStatus.UNKNOWN;
+        this.lastHeartbeat = 0;
     }
 
     public String getServiceId() {
@@ -43,5 +46,12 @@ public class ServiceInstance {
 
     public void setStatus(ServiceStatus status) {
         this.status = status;
+    }
+    public long getLastHeartbeat() {
+        return lastHeartbeat;
+    }
+
+    public void updateHeartbeat() {
+        this.lastHeartbeat = System.currentTimeMillis();
     }
 }
