@@ -1,3 +1,4 @@
+
 package com.phoenix.core.monitoring.health;
 
 import com.phoenix.core.registry.ServiceInstance;
@@ -25,10 +26,12 @@ public class ActiveHealthChecker {
 
         boolean healthy = healthProbe.isHealthy(service);
 
-        if (healthy) {
-            service.setStatus(ServiceStatus.HEALTHY);
-        } else {
-            service.setStatus(ServiceStatus.UNHEALTHY);
+        if (service.getStatus() != ServiceStatus.ISOLATED) {
+            service.setStatus(
+                    healthy
+                            ? ServiceStatus.HEALTHY
+                            : ServiceStatus.UNHEALTHY
+            );
         }
 
         return healthy;

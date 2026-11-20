@@ -60,4 +60,57 @@ class ActiveHealthCheckerTest {
         assertFalse(healthy);
         assertEquals(ServiceStatus.UNHEALTHY, service.getStatus());
     }
+
+
+    @Test
+    void shouldKeepIsolatedServiceIsolatedWhenProbeIsHealthy() {
+        ServiceRegistry registry = new ServiceRegistry();
+
+        ServiceInstance service = new ServiceInstance(
+                "payment-1",
+                "payment-service",
+                "localhost",
+                8081
+        );
+
+        service.setStatus(ServiceStatus.ISOLATED);
+        registry.register(service);
+
+        HealthProbe probe = instance -> true;
+
+        ActiveHealthChecker checker =
+                new ActiveHealthChecker(registry, probe);
+
+        boolean healthy = checker.checkHealth("payment-1");
+
+        assertTrue(healthy);
+        assertEquals(ServiceStatus.ISOLATED, service.getStatus());
+    }
+
+    @Test
+    void shouldKeepIsolatedServiceIsolatedWhenProbeIsUnhealthy() {
+        ServiceRegistry registry = new ServiceRegistry();
+
+        ServiceInstance service = new ServiceInstance(
+                "payment-1",
+                "payment-service",
+                "localhost",
+                8081
+        );
+
+        service.setStatus(ServiceStatus.ISOLATED);
+        registry.register(service);
+
+        HealthProbe probe = instance -> false;
+
+        ActiveHealthChecker checker =
+                new ActiveHealthChecker(registry, probe);
+
+        boolean healthy = checker.checkHealth("payment-1");
+
+        assertFalse(healthy);
+        assertEquals(ServiceStatus.ISOLATED, service.getStatus());
+    }
+
+
 }
