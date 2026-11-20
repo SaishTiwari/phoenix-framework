@@ -7,7 +7,7 @@ public class ServiceInstance {
     private final String host;
     private final int port;
 
-    private ServiceStatus status;
+    private volatile ServiceStatus status;
 
     private volatile long lastHeartbeat;  //volatile ensures that changes to lastHeartbeat are visible across threads rather than one thread potentially reading an outdated value.
 
