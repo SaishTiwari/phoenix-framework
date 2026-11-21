@@ -97,7 +97,7 @@ class RestartRecoveryStrategyTest {
         assertFalse(result.successful());
         assertEquals(ServiceStatus.UNHEALTHY, service.getStatus());
         assertEquals(
-                "Restart accepted; service health not verified after retry attempts",
+                "Restart health verification exhausted after 3 attempts",
                 result.message()
         );
     }
@@ -201,6 +201,178 @@ class RestartRecoveryStrategyTest {
         assertEquals(3, healthChecks.get());
         assertEquals(2, waits.get());
     }
+
+    @Test
+    void shouldFailWhenVerificationTimesOut() {
+        ServiceInstance service = registerPaymentService();
+
+        AtomicInteger currentTime = new AtomicInteger();
+
+        HealthProbe probe = instance -> {
+            currentTime.set(6);
+            return true;
+        };
+
+        ActiveHealthChecker checker =
+                new ActiveHealthChecker(registry, probe);
+
+        HealthVerificationPolicy policy =
+                new HealthVerificationPolicy(
+                        3,
+                        Duration.ofSeconds(1),
+                        Duration.ofSeconds(5)
+                );
+
+        VerificationClock clock =
+                () -> currentTime.get() * 1_000_000_000L;
+
+        VerificationDelay delay = duration -> {};
+
+        HealthVerificationRunner runner =
+                new HealthVerificationRunner(
+                        checker,
+                        policy,
+                        delay,
+                        clock
+                );
+
+        ServiceRestarter restarter = instance -> true;
+
+        RestartRecoveryStrategy strategy =
+                new RestartRecoveryStrategy(
+                        registry,
+                        restarter,
+                        runner
+                );
+
+        RecoveryResult result = strategy.recover(event);
+
+        assertEquals(RecoveryStatus.FAILED, result.status());
+        assertFalse(result.successful());
+        assertEquals(
+                "Restart verification timed out after 1 health checks",
+                result.message()
+        );
+
+        // Current limitation: the checker updates the registry
+        // before the runner rejects the late health result.
+        assertEquals(ServiceStatus.UNKNOWN, service.getStatus());    }
+
+    @Test
+    void shouldFailWhenVerificationIsInterrupted() {
+        registerPaymentService();
+
+        HealthProbe probe = instance -> false;
+
+        ActiveHealthChecker checker =
+                new ActiveHealthChecker(registry, probe);
+
+        HealthVerificationPolicy policy =
+                new HealthVerificationPolicy(
+                        3,
+                        Duration.ofSeconds(1)
+                );
+
+        VerificationDelay delay = duration -> {
+            throw new InterruptedException("Interrupted");
+        };
+
+        HealthVerificationRunner runner =
+                new HealthVerificationRunner(
+                        checker,
+                        policy,
+                        delay
+                );
+
+        ServiceRestarter restarter = instance -> true;
+
+        RestartRecoveryStrategy strategy =
+                new RestartRecoveryStrategy(
+                        registry,
+                        restarter,
+                        runner
+                );
+
+        try {
+            RecoveryResult result = strategy.recover(event);
+
+            assertEquals(RecoveryStatus.FAILED, result.status());
+            assertFalse(result.successful());
+            assertEquals(
+                    "Restart verification interrupted after 1 health checks",
+                    result.message()
+            );
+            assertTrue(Thread.currentThread().isInterrupted());
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
+
+
+    @Test
+    void shouldNotMarkServiceHealthyWhenProbeFinishesAfterDeadline() {
+        ServiceInstance service = registerPaymentService();
+        service.setStatus(ServiceStatus.UNHEALTHY);
+
+        AtomicInteger currentTime = new AtomicInteger();
+        AtomicInteger healthChecks = new AtomicInteger();
+
+        HealthProbe probe = instance -> {
+            healthChecks.incrementAndGet();
+            currentTime.set(6);
+            return true;
+        };
+
+        ActiveHealthChecker checker =
+                new ActiveHealthChecker(registry, probe);
+
+        HealthVerificationPolicy policy =
+                new HealthVerificationPolicy(
+                        3,
+                        Duration.ofSeconds(1),
+                        Duration.ofSeconds(5)
+                );
+
+        VerificationClock clock =
+                () -> currentTime.get() * 1_000_000_000L;
+
+        VerificationDelay delay = duration -> {};
+
+        HealthVerificationRunner runner =
+                new HealthVerificationRunner(
+                        checker,
+                        policy,
+                        delay,
+                        clock
+                );
+
+        ServiceRestarter restarter = instance -> true;
+
+        RestartRecoveryStrategy strategy =
+                new RestartRecoveryStrategy(
+                        registry,
+                        restarter,
+                        runner
+                );
+
+        RecoveryResult result = strategy.recover(event);
+
+        assertEquals(RecoveryStatus.FAILED, result.status());
+
+        assertEquals(
+                "Restart verification timed out after 1 health checks",
+                result.message()
+        );
+
+        assertEquals(1, healthChecks.get());
+
+        assertEquals(
+                ServiceStatus.UNHEALTHY,
+                service.getStatus()
+        );
+    }
+
 
     private ServiceInstance registerPaymentService() {
         ServiceInstance service = new ServiceInstance(

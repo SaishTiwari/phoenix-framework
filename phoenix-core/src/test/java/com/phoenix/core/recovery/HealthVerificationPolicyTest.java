@@ -87,4 +87,70 @@ class HealthVerificationPolicyTest {
 
         assertEquals(Duration.ZERO, policy.retryDelay());
     }
+
+
+    @Test
+    void shouldCreatePolicyWithCustomTimeout() {
+        HealthVerificationPolicy policy =
+                new HealthVerificationPolicy(
+                        5,
+                        Duration.ofSeconds(1),
+                        Duration.ofSeconds(10)
+                );
+
+        assertEquals(5, policy.maxAttempts());
+        assertEquals(Duration.ofSeconds(1), policy.retryDelay());
+        assertEquals(Duration.ofSeconds(10), policy.verificationTimeout());
+    }
+
+    @Test
+    void shouldUseDefaultTimeoutWithTwoArgumentConstructor() {
+        HealthVerificationPolicy policy =
+                new HealthVerificationPolicy(
+                        3,
+                        Duration.ofMillis(200)
+                );
+
+        assertEquals(
+                Duration.ofSeconds(30),
+                policy.verificationTimeout()
+        );
+    }
+
+    @Test
+    void shouldRejectZeroVerificationTimeout() {
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new HealthVerificationPolicy(
+                        3,
+                        Duration.ofMillis(100),
+                        Duration.ZERO
+                )
+        );
+    }
+
+    @Test
+    void shouldRejectNegativeVerificationTimeout() {
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new HealthVerificationPolicy(
+                        3,
+                        Duration.ofMillis(100),
+                        Duration.ofSeconds(-1)
+                )
+        );
+    }
+
+    @Test
+    void shouldRejectNullVerificationTimeout() {
+        assertThrows(
+                NullPointerException.class,
+                () -> new HealthVerificationPolicy(
+                        3,
+                        Duration.ofMillis(100),
+                        null
+                )
+        );
+    }
+
 }

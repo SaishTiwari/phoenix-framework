@@ -64,28 +64,65 @@ public class RestartRecoveryStrategy implements RecoveryStrategy {
             );
         }
 
-        boolean healthy = verificationRunner.verify(serviceId);
+        VerificationResult verificationResult =
+                verificationRunner.verifyWithResult(serviceId);
 
-        if (!healthy) {
+        VerificationStatus status = verificationResult.status();
+        int attempts = verificationResult.attemptsPerformed();
+
+        if (status == VerificationStatus.INTERRUPTED) {
             return new RecoveryResult(
                     serviceId,
-                    RecoveryStatus.PENDING_VERIFICATION,
-                    "Restart accepted; service health not verified after retry attempts"
+                    RecoveryStatus.FAILED,
+                    "Restart verification interrupted after "
+                            + attempts + " health checks"
             );
         }
 
-        if (service.getStatus() == ServiceStatus.ISOLATED) {
+        if (status == VerificationStatus.TIMED_OUT) {
             return new RecoveryResult(
                     serviceId,
-                    RecoveryStatus.PENDING_VERIFICATION,
-                    "Service is healthy but remains isolated pending reintegration"
+                    RecoveryStatus.FAILED,
+                    "Restart verification timed out after "
+                            + attempts + " health checks"
             );
         }
 
-        return new RecoveryResult(
-                serviceId,
-                RecoveryStatus.SUCCEEDED,
-                "Service restart verified by health checks"
+        if (status == VerificationStatus.ATTEMPTS_EXHAUSTED) {
+
+            if (service.getStatus() != ServiceStatus.ISOLATED) {
+                service.setStatus(ServiceStatus.UNHEALTHY);
+            }
+
+            return new RecoveryResult(
+                    serviceId,
+                    RecoveryStatus.PENDING_VERIFICATION,
+                    "Restart health verification exhausted after "
+                            + attempts + " attempts"
+            );
+        }
+
+        if (status == VerificationStatus.VERIFIED) {
+
+            if (service.getStatus() == ServiceStatus.ISOLATED) {
+                return new RecoveryResult(
+                        serviceId,
+                        RecoveryStatus.PENDING_VERIFICATION,
+                        "Service is healthy but remains isolated pending reintegration"
+                );
+            }
+
+            service.setStatus(ServiceStatus.HEALTHY);
+
+            return new RecoveryResult(
+                    serviceId,
+                    RecoveryStatus.SUCCEEDED,
+                    "Service restart verified by health checks"
+            );
+        }
+
+        throw new IllegalStateException(
+                "Unsupported verification status: " + status
         );
     }
 }
