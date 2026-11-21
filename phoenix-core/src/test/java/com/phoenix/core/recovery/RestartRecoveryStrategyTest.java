@@ -10,7 +10,9 @@ import com.phoenix.core.registry.ServiceRegistry;
 import com.phoenix.core.registry.ServiceStatus;
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -37,7 +39,7 @@ class RestartRecoveryStrategyTest {
                 new RestartRecoveryStrategy(
                         registry,
                         restarter,
-                        createHealthChecker(true)
+                        createVerificationRunner(true)
                 );
 
         RecoveryResult result = strategy.recover(event);
@@ -59,45 +61,43 @@ class RestartRecoveryStrategyTest {
                 new RestartRecoveryStrategy(
                         registry,
                         restarter,
-                        createHealthChecker(true)
+                        createVerificationRunner(true)
                 );
 
         RecoveryResult result = strategy.recover(event);
 
         assertEquals(RecoveryStatus.FAILED, result.status());
         assertFalse(result.successful());
-        assertEquals("Service restart request failed", result.message());
+        assertEquals(
+                "Service restart request failed",
+                result.message()
+        );
     }
 
     @Test
-    void shouldReportPendingVerificationWhenHealthCheckFails() {
-        registerPaymentService();
+    void shouldReportPendingWhenHealthChecksAreExhausted() {
+        ServiceInstance service = registerPaymentService();
 
-        AtomicBoolean restarterCalled = new AtomicBoolean(false);
-
-        ServiceRestarter restarter = service -> {
-            assertEquals("payment-1", service.getServiceId());
-            restarterCalled.set(true);
-            return true;
-        };
+        ServiceRestarter restarter = instance -> true;
 
         RestartRecoveryStrategy strategy =
                 new RestartRecoveryStrategy(
                         registry,
                         restarter,
-                        createHealthChecker(false)
+                        createVerificationRunner(false)
                 );
 
         RecoveryResult result = strategy.recover(event);
 
-        assertTrue(restarterCalled.get());
         assertEquals(
                 RecoveryStatus.PENDING_VERIFICATION,
                 result.status()
         );
+
         assertFalse(result.successful());
+        assertEquals(ServiceStatus.UNHEALTHY, service.getStatus());
         assertEquals(
-                "Restart accepted; service health not yet verified",
+                "Restart accepted; service health not verified after retry attempts",
                 result.message()
         );
     }
@@ -112,7 +112,7 @@ class RestartRecoveryStrategyTest {
                 new RestartRecoveryStrategy(
                         registry,
                         restarter,
-                        createHealthChecker(true)
+                        createVerificationRunner(true)
                 );
 
         RecoveryResult result = strategy.recover(event);
@@ -121,7 +121,7 @@ class RestartRecoveryStrategyTest {
         assertTrue(result.successful());
         assertEquals(ServiceStatus.HEALTHY, service.getStatus());
         assertEquals(
-                "Service restart verified by health check",
+                "Service restart verified by health checks",
                 result.message()
         );
     }
@@ -137,7 +137,7 @@ class RestartRecoveryStrategyTest {
                 new RestartRecoveryStrategy(
                         registry,
                         restarter,
-                        createHealthChecker(true)
+                        createVerificationRunner(true)
                 );
 
         RecoveryResult result = strategy.recover(event);
@@ -146,12 +146,60 @@ class RestartRecoveryStrategyTest {
                 RecoveryStatus.PENDING_VERIFICATION,
                 result.status()
         );
+
         assertFalse(result.successful());
         assertEquals(ServiceStatus.ISOLATED, service.getStatus());
         assertEquals(
                 "Service is healthy but remains isolated pending reintegration",
                 result.message()
         );
+    }
+
+    @Test
+    void shouldRetryHealthChecksUntilServiceRecovers() {
+        ServiceInstance service = registerPaymentService();
+
+        AtomicInteger healthChecks = new AtomicInteger();
+        AtomicInteger waits = new AtomicInteger();
+
+        HealthProbe probe = instance ->
+                healthChecks.incrementAndGet() == 3;
+
+        ActiveHealthChecker checker =
+                new ActiveHealthChecker(registry, probe);
+
+        HealthVerificationPolicy policy =
+                new HealthVerificationPolicy(
+                        5,
+                        Duration.ofMillis(100)
+                );
+
+        VerificationDelay delay = duration ->
+                waits.incrementAndGet();
+
+        HealthVerificationRunner runner =
+                new HealthVerificationRunner(
+                        checker,
+                        policy,
+                        delay
+                );
+
+        ServiceRestarter restarter = instance -> true;
+
+        RestartRecoveryStrategy strategy =
+                new RestartRecoveryStrategy(
+                        registry,
+                        restarter,
+                        runner
+                );
+
+        RecoveryResult result = strategy.recover(event);
+
+        assertEquals(RecoveryStatus.SUCCEEDED, result.status());
+        assertTrue(result.successful());
+        assertEquals(ServiceStatus.HEALTHY, service.getStatus());
+        assertEquals(3, healthChecks.get());
+        assertEquals(2, waits.get());
     }
 
     private ServiceInstance registerPaymentService() {
@@ -166,8 +214,26 @@ class RestartRecoveryStrategyTest {
         return service;
     }
 
-    private ActiveHealthChecker createHealthChecker(boolean healthy) {
+    private HealthVerificationRunner createVerificationRunner(
+            boolean healthy) {
+
         HealthProbe probe = service -> healthy;
-        return new ActiveHealthChecker(registry, probe);
+
+        ActiveHealthChecker checker =
+                new ActiveHealthChecker(registry, probe);
+
+        HealthVerificationPolicy policy =
+                new HealthVerificationPolicy(
+                        3,
+                        Duration.ZERO
+                );
+
+        VerificationDelay delay = duration -> {};
+
+        return new HealthVerificationRunner(
+                checker,
+                policy,
+                delay
+        );
     }
 }
