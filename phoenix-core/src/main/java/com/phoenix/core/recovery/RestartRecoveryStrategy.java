@@ -44,7 +44,9 @@ public class RestartRecoveryStrategy implements RecoveryStrategy {
         );
 
         String serviceId = failureEvent.getServiceId();
-        ServiceInstance service = serviceRegistry.findById(serviceId);
+
+        ServiceInstance service =
+                serviceRegistry.findById(serviceId);
 
         if (service == null) {
             return new RecoveryResult(
@@ -54,7 +56,8 @@ public class RestartRecoveryStrategy implements RecoveryStrategy {
             );
         }
 
-        boolean restartAccepted = serviceRestarter.restart(service);
+        boolean restartAccepted =
+                serviceRestarter.restart(service);
 
         if (!restartAccepted) {
             return new RecoveryResult(
@@ -67,10 +70,14 @@ public class RestartRecoveryStrategy implements RecoveryStrategy {
         VerificationResult verificationResult =
                 verificationRunner.verifyWithResult(serviceId);
 
-        VerificationStatus status = verificationResult.status();
-        int attempts = verificationResult.attemptsPerformed();
+        VerificationStatus status =
+                verificationResult.status();
+
+        int attempts =
+                verificationResult.attemptsPerformed();
 
         if (status == VerificationStatus.INTERRUPTED) {
+
             return new RecoveryResult(
                     serviceId,
                     RecoveryStatus.FAILED,
@@ -80,6 +87,7 @@ public class RestartRecoveryStrategy implements RecoveryStrategy {
         }
 
         if (status == VerificationStatus.TIMED_OUT) {
+
             return new RecoveryResult(
                     serviceId,
                     RecoveryStatus.FAILED,
@@ -90,9 +98,9 @@ public class RestartRecoveryStrategy implements RecoveryStrategy {
 
         if (status == VerificationStatus.ATTEMPTS_EXHAUSTED) {
 
-            if (service.getStatus() != ServiceStatus.ISOLATED) {
-                service.setStatus(ServiceStatus.UNHEALTHY);
-            }
+            service.updateHealthStatus(
+                    ServiceStatus.UNHEALTHY
+            );
 
             return new RecoveryResult(
                     serviceId,
@@ -104,15 +112,19 @@ public class RestartRecoveryStrategy implements RecoveryStrategy {
 
         if (status == VerificationStatus.VERIFIED) {
 
-            if (service.getStatus() == ServiceStatus.ISOLATED) {
+            boolean statusUpdated =
+                    service.updateHealthStatus(
+                            ServiceStatus.HEALTHY
+                    );
+
+            if (!statusUpdated) {
+
                 return new RecoveryResult(
                         serviceId,
                         RecoveryStatus.PENDING_VERIFICATION,
                         "Service is healthy but remains isolated pending reintegration"
                 );
             }
-
-            service.setStatus(ServiceStatus.HEALTHY);
 
             return new RecoveryResult(
                     serviceId,

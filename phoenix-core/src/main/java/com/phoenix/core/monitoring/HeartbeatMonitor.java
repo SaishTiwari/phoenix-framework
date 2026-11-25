@@ -35,8 +35,7 @@ public class HeartbeatMonitor {
         }
 
         service.updateHeartbeat();
-        service.setStatus(ServiceStatus.HEALTHY);
-
+        service.updateHealthStatus(ServiceStatus.HEALTHY);
         return true;
     }
 
@@ -69,7 +68,7 @@ public class HeartbeatMonitor {
         }
 
         if (hasTimedOut(serviceId)) {
-            service.setStatus(ServiceStatus.UNHEALTHY);
+            service.updateHealthStatus(ServiceStatus.UNHEALTHY);
             return false;
         }
 

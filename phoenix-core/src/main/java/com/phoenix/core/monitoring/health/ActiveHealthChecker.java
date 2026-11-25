@@ -48,13 +48,11 @@ public class ActiveHealthChecker {
 
         boolean healthy = healthProbe.isHealthy(service);
 
-        if (service.getStatus() != ServiceStatus.ISOLATED) {
-            service.setStatus(
-                    healthy
-                            ? ServiceStatus.HEALTHY
-                            : ServiceStatus.UNHEALTHY
-            );
-        }
+        service.updateHealthStatus(
+                healthy
+                        ? ServiceStatus.HEALTHY
+                        : ServiceStatus.UNHEALTHY
+        );
 
         return healthy;
     }
