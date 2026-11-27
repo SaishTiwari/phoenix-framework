@@ -88,6 +88,13 @@ public class HealthVerificationRunner {
 
             boolean healthy = healthChecker.probeHealth(serviceId);
 
+            if (Thread.currentThread().isInterrupted()) {
+                return new VerificationResult(
+                        VerificationStatus.INTERRUPTED,
+                        attemptsPerformed
+                );
+            }
+
             if (clock.nanoTime() - startTime >= timeoutNanos) {
                 return new VerificationResult(
                         VerificationStatus.TIMED_OUT,

@@ -500,5 +500,99 @@ class HealthVerificationRunnerTest {
         }
     }
 
+    @Test
+    void shouldReturnInterruptedWhenUnhealthyProbeIsInterrupted() {
+
+        registerService();
+
+        HealthProbe probe = service -> {
+            Thread.currentThread().interrupt();
+            return false;
+        };
+
+        ActiveHealthChecker checker =
+                new ActiveHealthChecker(registry, probe);
+
+        HealthVerificationPolicy policy =
+                new HealthVerificationPolicy(1, Duration.ZERO);
+
+        VerificationDelay delay = duration -> {};
+
+        HealthVerificationRunner runner =
+                new HealthVerificationRunner(
+                        checker,
+                        policy,
+                        delay
+                );
+
+        try {
+            VerificationResult result =
+                    runner.verifyWithResult("payment-1");
+
+            assertEquals(
+                    VerificationStatus.INTERRUPTED,
+                    result.status()
+            );
+
+            assertEquals(1, result.attemptsPerformed());
+
+            assertFalse(result.verified());
+
+            assertTrue(Thread.currentThread().isInterrupted());
+
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
+    @Test
+    void shouldReturnInterruptedWhenHealthyProbeIsInterrupted() {
+
+        registerService();
+
+        HealthProbe probe = service -> {
+            Thread.currentThread().interrupt();
+            return true;
+        };
+
+        ActiveHealthChecker checker =
+                new ActiveHealthChecker(registry, probe);
+
+        HealthVerificationPolicy policy =
+                new HealthVerificationPolicy(1, Duration.ZERO);
+
+        VerificationDelay delay = duration -> {};
+
+        HealthVerificationRunner runner =
+                new HealthVerificationRunner(
+                        checker,
+                        policy,
+                        delay
+                );
+
+        try {
+            VerificationResult result =
+                    runner.verifyWithResult("payment-1");
+
+            assertEquals(
+                    VerificationStatus.INTERRUPTED,
+                    result.status()
+            );
+
+            assertEquals(1, result.attemptsPerformed());
+
+            assertFalse(result.verified());
+
+            assertTrue(Thread.currentThread().isInterrupted());
+
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
+
+
+
+
 
 }
