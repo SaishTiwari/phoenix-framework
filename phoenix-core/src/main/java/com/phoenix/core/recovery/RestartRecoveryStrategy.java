@@ -1,23 +1,46 @@
 
 package com.phoenix.core.recovery;
 
+import com.phoenix.core.event.EventPublisher;
+import com.phoenix.core.event.EventSeverity;
+import com.phoenix.core.event.PhoenixEvent;
+import com.phoenix.core.event.PhoenixEventType;
 import com.phoenix.core.failure.FailureEvent;
 import com.phoenix.core.registry.ServiceInstance;
 import com.phoenix.core.registry.ServiceRegistry;
 import com.phoenix.core.registry.ServiceStatus;
 
+import java.util.Map;
 import java.util.Objects;
 
 public class RestartRecoveryStrategy implements RecoveryStrategy {
 
     private final ServiceRegistry serviceRegistry;
+
     private final ServiceRestarter serviceRestarter;
+
     private final HealthVerificationRunner verificationRunner;
+
+    private final EventPublisher eventPublisher;
 
     public RestartRecoveryStrategy(
             ServiceRegistry serviceRegistry,
             ServiceRestarter serviceRestarter,
             HealthVerificationRunner verificationRunner) {
+
+        this(
+                serviceRegistry,
+                serviceRestarter,
+                verificationRunner,
+                EventPublisher.noOp()
+        );
+    }
+
+    public RestartRecoveryStrategy(
+            ServiceRegistry serviceRegistry,
+            ServiceRestarter serviceRestarter,
+            HealthVerificationRunner verificationRunner,
+            EventPublisher eventPublisher) {
 
         this.serviceRegistry = Objects.requireNonNull(
                 serviceRegistry,
@@ -32,6 +55,11 @@ public class RestartRecoveryStrategy implements RecoveryStrategy {
         this.verificationRunner = Objects.requireNonNull(
                 verificationRunner,
                 "Verification runner must not be null"
+        );
+
+        this.eventPublisher = Objects.requireNonNull(
+                eventPublisher,
+                "Event publisher must not be null"
         );
     }
 
@@ -49,6 +77,7 @@ public class RestartRecoveryStrategy implements RecoveryStrategy {
                 serviceRegistry.findById(serviceId);
 
         if (service == null) {
+
             return new RecoveryResult(
                     serviceId,
                     RecoveryStatus.FAILED,
@@ -60,12 +89,27 @@ public class RestartRecoveryStrategy implements RecoveryStrategy {
                 serviceRestarter.restart(service);
 
         if (!restartAccepted) {
+
             return new RecoveryResult(
                     serviceId,
                     RecoveryStatus.FAILED,
                     "Service restart request failed"
             );
         }
+
+        eventPublisher.publish(
+                PhoenixEvent.create(
+                        PhoenixEventType.SERVICE_RESTARTED,
+                        EventSeverity.INFO,
+                        serviceId,
+                        "Service restart request accepted",
+                        Map.of(
+                                "strategy", "RESTART",
+                                "restartAccepted", "true",
+                                "healthVerified", "false"
+                        )
+                )
+        );
 
         VerificationResult verificationResult =
                 verificationRunner.verifyWithResult(serviceId);

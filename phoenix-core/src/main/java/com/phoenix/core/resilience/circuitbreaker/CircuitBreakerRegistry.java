@@ -1,6 +1,8 @@
 
 package com.phoenix.core.resilience.circuitbreaker;
 
+import com.phoenix.core.event.EventPublisher;
+
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -10,15 +12,32 @@ public class CircuitBreakerRegistry {
 
     private final CircuitBreakerConfiguration defaultConfiguration;
 
+    private final EventPublisher eventPublisher;
+
     private final ConcurrentMap<String, CircuitBreaker> breakers =
             new ConcurrentHashMap<>();
 
     public CircuitBreakerRegistry(
             CircuitBreakerConfiguration defaultConfiguration) {
 
+        this(
+                defaultConfiguration,
+                EventPublisher.noOp()
+        );
+    }
+
+    public CircuitBreakerRegistry(
+            CircuitBreakerConfiguration defaultConfiguration,
+            EventPublisher eventPublisher) {
+
         this.defaultConfiguration = Objects.requireNonNull(
                 defaultConfiguration,
                 "Default configuration must not be null"
+        );
+
+        this.eventPublisher = Objects.requireNonNull(
+                eventPublisher,
+                "Event publisher must not be null"
         );
     }
 
@@ -28,7 +47,11 @@ public class CircuitBreakerRegistry {
 
         return breakers.computeIfAbsent(
                 serviceId,
-                id -> new CircuitBreaker(defaultConfiguration)
+                id -> new CircuitBreaker(
+                        defaultConfiguration,
+                        id,
+                        eventPublisher
+                )
         );
     }
 
@@ -45,7 +68,11 @@ public class CircuitBreakerRegistry {
 
         return breakers.putIfAbsent(
                 serviceId,
-                new CircuitBreaker(configuration)
+                new CircuitBreaker(
+                        configuration,
+                        serviceId,
+                        eventPublisher
+                )
         ) == null;
     }
 
@@ -67,6 +94,7 @@ public class CircuitBreakerRegistry {
     }
 
     public int size() {
+
         return breakers.size();
     }
 

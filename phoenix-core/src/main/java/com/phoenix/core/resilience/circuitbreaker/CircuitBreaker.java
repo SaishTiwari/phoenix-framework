@@ -1,6 +1,12 @@
 
 package com.phoenix.core.resilience.circuitbreaker;
 
+import com.phoenix.core.event.EventPublisher;
+import com.phoenix.core.event.EventSeverity;
+import com.phoenix.core.event.PhoenixEvent;
+import com.phoenix.core.event.PhoenixEventType;
+
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.LongSupplier;
@@ -12,6 +18,10 @@ public class CircuitBreaker {
     private final LongSupplier nanoClock;
 
     private final long openDurationNanos;
+
+    private final String serviceId;
+
+    private final EventPublisher eventPublisher;
 
     private CircuitBreakerState state =
             CircuitBreakerState.CLOSED;
@@ -34,6 +44,33 @@ public class CircuitBreaker {
             CircuitBreakerConfiguration configuration,
             LongSupplier nanoClock) {
 
+        this(
+                configuration,
+                nanoClock,
+                "standalone-circuit-breaker",
+                EventPublisher.noOp()
+        );
+    }
+
+    public CircuitBreaker(
+            CircuitBreakerConfiguration configuration,
+            String serviceId,
+            EventPublisher eventPublisher) {
+
+        this(
+                configuration,
+                System::nanoTime,
+                serviceId,
+                eventPublisher
+        );
+    }
+
+    public CircuitBreaker(
+            CircuitBreakerConfiguration configuration,
+            LongSupplier nanoClock,
+            String serviceId,
+            EventPublisher eventPublisher) {
+
         this.configuration = Objects.requireNonNull(
                 configuration,
                 "Configuration must not be null"
@@ -44,86 +81,136 @@ public class CircuitBreaker {
                 "Clock must not be null"
         );
 
+        this.serviceId = Objects.requireNonNull(
+                serviceId,
+                "Service ID must not be null"
+        );
+
+        if (serviceId.isBlank()) {
+
+            throw new IllegalArgumentException(
+                    "Service ID must not be blank"
+            );
+        }
+
+        this.eventPublisher = Objects.requireNonNull(
+                eventPublisher,
+                "Event publisher must not be null"
+        );
+
         this.openDurationNanos =
                 configuration.openDuration().toNanos();
     }
 
-    public synchronized Optional<Permission> tryAcquirePermission() {
+    public Optional<Permission> tryAcquirePermission() {
 
-        if (state == CircuitBreakerState.OPEN) {
+        PhoenixEvent event = null;
 
-            long elapsed =
-                    nanoClock.getAsLong() - openedAtNanos;
+        Optional<Permission> result;
 
-            if (elapsed < openDurationNanos) {
-                return Optional.empty();
+        synchronized (this) {
+
+            if (state == CircuitBreakerState.OPEN) {
+
+                long elapsed =
+                        nanoClock.getAsLong() - openedAtNanos;
+
+                if (elapsed >= openDurationNanos) {
+
+                    event = transitionToHalfOpen();
+                }
             }
 
-            transitionToHalfOpen();
-        }
+            if (state == CircuitBreakerState.OPEN
+                    || (state == CircuitBreakerState.HALF_OPEN
+                    && trialInProgress)) {
 
-        if (state == CircuitBreakerState.HALF_OPEN) {
+                event = createRejectionEvent();
 
-            if (trialInProgress) {
-                return Optional.empty();
+                result = Optional.empty();
+
+            } else {
+
+                if (state == CircuitBreakerState.HALF_OPEN) {
+
+                    trialInProgress = true;
+                }
+
+                result = Optional.of(
+                        new Permission(this, generation)
+                );
             }
-
-            trialInProgress = true;
         }
 
-        return Optional.of(
-                new Permission(this, generation)
-        );
+        publishSafely(event);
+
+        return result;
     }
 
-    public synchronized void recordSuccess(
-            Permission permission) {
+    public void recordSuccess(Permission permission) {
 
-        if (!consumePermission(permission)) {
-            return;
-        }
+        PhoenixEvent event = null;
 
-        if (state == CircuitBreakerState.HALF_OPEN) {
+        synchronized (this) {
 
-            transitionToClosed();
+            if (!consumePermission(permission)) {
 
-        } else if (state == CircuitBreakerState.CLOSED) {
+                return;
+            }
 
-            consecutiveFailures = 0;
-        }
-    }
+            if (state == CircuitBreakerState.HALF_OPEN) {
 
-    public synchronized void recordFailure(
-            Permission permission) {
+                event = transitionToClosed();
 
-        if (!consumePermission(permission)) {
-            return;
-        }
+            } else if (state == CircuitBreakerState.CLOSED) {
 
-        if (state == CircuitBreakerState.HALF_OPEN) {
-
-            transitionToOpen();
-
-        } else if (state == CircuitBreakerState.CLOSED) {
-
-            consecutiveFailures++;
-
-            if (consecutiveFailures
-                    >= configuration.failureThreshold()) {
-
-                transitionToOpen();
+                consecutiveFailures = 0;
             }
         }
+
+        publishSafely(event);
+    }
+
+    public void recordFailure(Permission permission) {
+
+        PhoenixEvent event = null;
+
+        synchronized (this) {
+
+            if (!consumePermission(permission)) {
+
+                return;
+            }
+
+            if (state == CircuitBreakerState.HALF_OPEN) {
+
+                event = transitionToOpen();
+
+            } else if (state == CircuitBreakerState.CLOSED) {
+
+                consecutiveFailures++;
+
+                if (consecutiveFailures
+                        >= configuration.failureThreshold()) {
+
+                    event = transitionToOpen();
+                }
+            }
+        }
+
+        publishSafely(event);
     }
 
     public synchronized void releasePermission(
             Permission permission) {
 
         if (!consumePermission(permission)) {
+
             return;
         }
 
         if (state == CircuitBreakerState.HALF_OPEN) {
+
             trialInProgress = false;
         }
     }
@@ -144,6 +231,7 @@ public class CircuitBreaker {
         }
 
         if (permission.completed) {
+
             return false;
         }
 
@@ -152,7 +240,9 @@ public class CircuitBreaker {
         return permission.generation == generation;
     }
 
-    private void transitionToOpen() {
+    private PhoenixEvent transitionToOpen() {
+
+        CircuitBreakerState previousState = state;
 
         state = CircuitBreakerState.OPEN;
 
@@ -161,18 +251,36 @@ public class CircuitBreaker {
         trialInProgress = false;
 
         generation++;
+
+        return createTransitionEvent(
+                PhoenixEventType.CIRCUIT_BREAKER_OPENED,
+                EventSeverity.WARN,
+                previousState,
+                "Circuit breaker opened"
+        );
     }
 
-    private void transitionToHalfOpen() {
+    private PhoenixEvent transitionToHalfOpen() {
+
+        CircuitBreakerState previousState = state;
 
         state = CircuitBreakerState.HALF_OPEN;
 
         trialInProgress = false;
 
         generation++;
+
+        return createTransitionEvent(
+                PhoenixEventType.CIRCUIT_BREAKER_HALF_OPENED,
+                EventSeverity.INFO,
+                previousState,
+                "Circuit breaker entered half-open state"
+        );
     }
 
-    private void transitionToClosed() {
+    private PhoenixEvent transitionToClosed() {
+
+        CircuitBreakerState previousState = state;
 
         state = CircuitBreakerState.CLOSED;
 
@@ -181,17 +289,101 @@ public class CircuitBreaker {
         trialInProgress = false;
 
         generation++;
+
+        return createTransitionEvent(
+                PhoenixEventType.CIRCUIT_BREAKER_CLOSED,
+                EventSeverity.INFO,
+                previousState,
+                "Circuit breaker closed"
+        );
+    }
+
+    private PhoenixEvent createTransitionEvent(
+            PhoenixEventType type,
+            EventSeverity severity,
+            CircuitBreakerState previousState,
+            String message) {
+
+        return PhoenixEvent.create(
+                type,
+                severity,
+                serviceId,
+                message,
+                Map.of(
+                        "previousState",
+                        previousState.name(),
+
+                        "currentState",
+                        state.name(),
+
+                        "generation",
+                        String.valueOf(generation),
+
+                        "consecutiveFailures",
+                        String.valueOf(consecutiveFailures),
+
+                        "failureThreshold",
+                        String.valueOf(
+                                configuration.failureThreshold()
+                        ),
+
+                        "openDurationNanos",
+                        String.valueOf(openDurationNanos)
+                )
+        );
+    }
+
+    private PhoenixEvent createRejectionEvent() {
+
+        return PhoenixEvent.create(
+                PhoenixEventType.CIRCUIT_BREAKER_REQUEST_REJECTED,
+                EventSeverity.WARN,
+                serviceId,
+                "Request rejected by circuit breaker",
+                Map.of(
+                        "state", state.name(),
+
+                        "generation",
+                        String.valueOf(generation),
+
+                        "reason",
+                        state == CircuitBreakerState.OPEN
+                                ? "COOLDOWN_ACTIVE"
+                                : "TRIAL_IN_PROGRESS"
+                )
+        );
+    }
+
+    private void publishSafely(PhoenixEvent event) {
+
+        if (event == null) {
+
+            return;
+        }
+
+        try {
+
+            eventPublisher.publish(event);
+
+        } catch (RuntimeException exception) {
+
+            // Diagnostic failures must not compromise
+            // circuit breaker state or permission handling.
+        }
     }
 
     public synchronized CircuitBreakerState getState() {
+
         return state;
     }
 
     public synchronized int getConsecutiveFailures() {
+
         return consecutiveFailures;
     }
 
     public CircuitBreakerConfiguration getConfiguration() {
+
         return configuration;
     }
 
@@ -208,6 +400,7 @@ public class CircuitBreaker {
                 long generation) {
 
             this.owner = owner;
+
             this.generation = generation;
         }
     }

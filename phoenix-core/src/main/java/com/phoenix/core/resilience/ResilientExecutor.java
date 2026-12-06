@@ -58,6 +58,8 @@ public class ResilientExecutor {
 
         return retryExecutor.execute(
 
+                serviceId,
+
                 () -> executeProtected(
                         serviceId,
                         breaker,
