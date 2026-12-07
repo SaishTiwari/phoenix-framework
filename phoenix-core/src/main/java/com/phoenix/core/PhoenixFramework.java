@@ -165,7 +165,12 @@ public final class PhoenixFramework
                 new RecoveryCoordinator(
                         serviceRegistry,
                         recoveryEngine,
-                        recoveryTracker
+                        recoveryTracker,
+                        new RecoverySuppressionPolicy(
+                                configuration.recoveryPolicy(),
+                                configuration.serviceRecoveryPolicies(),
+                                serviceRerouter
+                        )
                 );
 
         this.circuitBreakerRegistry =
@@ -334,6 +339,7 @@ public final class PhoenixFramework
                                 Integer.toString(
                                         serviceRegistry.size()
                                 ),
+
                                 "monitoringIntervalMillis",
                                 Long.toString(
                                         configuration.monitoring()
@@ -450,10 +456,12 @@ public final class PhoenixFramework
                             "Phoenix framework stopped",
                             Map.of(
                                     "shutdownCompleted", "true",
+
                                     "managedProcesses",
                                     Integer.toString(
                                             processRegistry.size()
                                     ),
+
                                     "completedMonitoringCycles",
                                     Long.toString(
                                             monitoringScheduler
@@ -841,6 +849,12 @@ public final class PhoenixFramework
     public int getActiveRecoveryCount() {
 
         return recoveryCoordinator.getActiveRecoveryCount();
+    }
+
+    public long getSuppressedRecoveryCount() {
+
+        return recoveryCoordinator
+                .getSuppressedRecoveryCount();
     }
 
     public boolean isRecoveryInCooldown(

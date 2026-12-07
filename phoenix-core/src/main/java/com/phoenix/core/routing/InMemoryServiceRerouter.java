@@ -106,6 +106,8 @@ public class InMemoryServiceRerouter
                 serviceRegistry.findById(alternativeServiceId);
 
         if (failedService == null
+                || failedService.getStatus()
+                == ServiceStatus.HEALTHY
                 || alternative == null
                 || alternative.getStatus()
                 != ServiceStatus.HEALTHY
@@ -135,6 +137,7 @@ public class InMemoryServiceRerouter
     }
 
     public int size() {
+
         return routingTable.size();
     }
 }

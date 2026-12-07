@@ -11,13 +11,20 @@ import java.time.Duration;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 
 public final class RecoveryCoordinator {
 
     private final ServiceRegistry registry;
     private final RecoveryEngine recoveryEngine;
     private final RecoveryTracker recoveryTracker;
+
+    private final Predicate<FailureEvent> suppressionPolicy;
+
+    private final AtomicLong suppressedRecoveries =
+            new AtomicLong();
 
     private final Set<String> activeRecoveries =
             ConcurrentHashMap.newKeySet();
@@ -43,13 +50,31 @@ public final class RecoveryCoordinator {
             RecoveryEngine recoveryEngine,
             RecoveryTracker recoveryTracker) {
 
-        this.registry = Objects.requireNonNull(registry);
+        this(
+                registry,
+                recoveryEngine,
+                recoveryTracker,
+                failureEvent -> false
+        );
+    }
+
+    public RecoveryCoordinator(
+            ServiceRegistry registry,
+            RecoveryEngine recoveryEngine,
+            RecoveryTracker recoveryTracker,
+            Predicate<FailureEvent> suppressionPolicy) {
+
+        this.registry =
+                Objects.requireNonNull(registry);
 
         this.recoveryEngine =
                 Objects.requireNonNull(recoveryEngine);
 
         this.recoveryTracker =
                 Objects.requireNonNull(recoveryTracker);
+
+        this.suppressionPolicy =
+                Objects.requireNonNull(suppressionPolicy);
     }
 
     public RecoveryResult coordinate(
@@ -108,6 +133,16 @@ public final class RecoveryCoordinator {
                 return rejected(
                         serviceId,
                         "Recovery skipped: thread interrupted"
+                );
+            }
+
+            if (suppressionPolicy.test(failureEvent)) {
+
+                suppressedRecoveries.incrementAndGet();
+
+                return rejected(
+                        serviceId,
+                        "Recovery suppressed: existing alternative route is valid"
                 );
             }
 
@@ -209,6 +244,11 @@ public final class RecoveryCoordinator {
     public int getActiveRecoveryCount() {
 
         return activeRecoveries.size();
+    }
+
+    public long getSuppressedRecoveryCount() {
+
+        return suppressedRecoveries.get();
     }
 
     public RecoveryStatistics getStatistics(
