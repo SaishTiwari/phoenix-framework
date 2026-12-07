@@ -15,44 +15,19 @@ public record PhoenixConfiguration(
         ExponentialBackoffPolicy retry,
         LoggingConfiguration logging,
         RecoveryPolicy recoveryPolicy,
-        ServiceRecoveryPolicies serviceRecoveryPolicies) {
+        ServiceRecoveryPolicies serviceRecoveryPolicies,
+        RecoveryConfiguration recovery) {
 
     public PhoenixConfiguration {
 
-        Objects.requireNonNull(
-                monitoring,
-                "Monitoring configuration must not be null"
-        );
-
-        Objects.requireNonNull(
-                verification,
-                "Verification policy must not be null"
-        );
-
-        Objects.requireNonNull(
-                circuitBreaker,
-                "Circuit breaker configuration must not be null"
-        );
-
-        Objects.requireNonNull(
-                retry,
-                "Retry policy must not be null"
-        );
-
-        Objects.requireNonNull(
-                logging,
-                "Logging configuration must not be null"
-        );
-
-        Objects.requireNonNull(
-                recoveryPolicy,
-                "Recovery policy must not be null"
-        );
-
-        Objects.requireNonNull(
-                serviceRecoveryPolicies,
-                "Service recovery policies must not be null"
-        );
+        Objects.requireNonNull(monitoring);
+        Objects.requireNonNull(verification);
+        Objects.requireNonNull(circuitBreaker);
+        Objects.requireNonNull(retry);
+        Objects.requireNonNull(logging);
+        Objects.requireNonNull(recoveryPolicy);
+        Objects.requireNonNull(serviceRecoveryPolicies);
+        Objects.requireNonNull(recovery);
     }
 
     public PhoenixConfiguration(
@@ -69,7 +44,8 @@ public record PhoenixConfiguration(
                 retry,
                 logging,
                 RecoveryPolicy.defaults(),
-                ServiceRecoveryPolicies.empty()
+                ServiceRecoveryPolicies.empty(),
+                RecoveryConfiguration.defaults()
         );
     }
 
@@ -88,14 +64,35 @@ public record PhoenixConfiguration(
                 retry,
                 logging,
                 recoveryPolicy,
-                ServiceRecoveryPolicies.empty()
+                ServiceRecoveryPolicies.empty(),
+                RecoveryConfiguration.defaults()
+        );
+    }
+
+    public PhoenixConfiguration(
+            MonitoringConfiguration monitoring,
+            HealthVerificationPolicy verification,
+            CircuitBreakerConfiguration circuitBreaker,
+            ExponentialBackoffPolicy retry,
+            LoggingConfiguration logging,
+            RecoveryPolicy recoveryPolicy,
+            ServiceRecoveryPolicies serviceRecoveryPolicies) {
+
+        this(
+                monitoring,
+                verification,
+                circuitBreaker,
+                retry,
+                logging,
+                recoveryPolicy,
+                serviceRecoveryPolicies,
+                RecoveryConfiguration.defaults()
         );
     }
 
     public static PhoenixConfiguration defaults() {
 
         return new PhoenixConfiguration(
-
                 MonitoringConfiguration.defaults(),
 
                 new HealthVerificationPolicy(
@@ -120,7 +117,9 @@ public record PhoenixConfiguration(
 
                 RecoveryPolicy.defaults(),
 
-                ServiceRecoveryPolicies.empty()
+                ServiceRecoveryPolicies.empty(),
+
+                RecoveryConfiguration.defaults()
         );
     }
 }

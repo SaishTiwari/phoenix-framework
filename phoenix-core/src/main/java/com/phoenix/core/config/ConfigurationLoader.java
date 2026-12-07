@@ -18,52 +18,51 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public final class ConfigurationLoader {
 
-    private static final String SERVICE_PREFIX =
-            "service.";
+    private static final Set<String> SUPPORTED_KEYS =
+            Set.of(
+                    "monitoring.heartbeatTimeoutMillis",
+                    "monitoring.intervalMillis",
+                    "monitoring.healthCheckTimeoutMillis",
 
-    private static final String STRATEGY_SEPARATOR =
-            ".recovery.strategy.";
+                    "recovery.verification.maxAttempts",
+                    "recovery.verification.retryDelayMillis",
+                    "recovery.verification.timeoutMillis",
 
-    private static final Pattern SERVICE_ID_PATTERN =
-            Pattern.compile("[A-Za-z0-9_-]+");
+                    "recovery.cooldownMillis",
 
-    private static final Set<String> SUPPORTED_KEYS = Set.of(
-            "monitoring.heartbeatTimeoutMillis",
-            "monitoring.intervalMillis",
-            "monitoring.healthCheckTimeoutMillis",
+                    "circuitBreaker.failureThreshold",
+                    "circuitBreaker.openDurationMillis",
 
-            "recovery.verification.maxAttempts",
-            "recovery.verification.retryDelayMillis",
-            "recovery.verification.timeoutMillis",
+                    "retry.maxAttempts",
+                    "retry.initialDelayMillis",
+                    "retry.maxDelayMillis",
+                    "retry.multiplier",
 
-            "circuitBreaker.failureThreshold",
-            "circuitBreaker.openDurationMillis",
+                    "logging.eventStoreCapacity",
 
-            "retry.maxAttempts",
-            "retry.initialDelayMillis",
-            "retry.maxDelayMillis",
-            "retry.multiplier",
+                    "recovery.strategy.CRASH",
+                    "recovery.strategy.TIMEOUT",
+                    "recovery.strategy.NETWORK",
+                    "recovery.strategy.DEPENDENCY",
+                    "recovery.strategy.UNKNOWN"
+            );
 
-            "logging.eventStoreCapacity",
-
-            "recovery.strategy.CRASH",
-            "recovery.strategy.TIMEOUT",
-            "recovery.strategy.NETWORK",
-            "recovery.strategy.DEPENDENCY",
-            "recovery.strategy.UNKNOWN"
-    );
+    private static final Pattern SERVICE_POLICY_PATTERN =
+            Pattern.compile(
+                    "service\\.([A-Za-z0-9_-]+)"
+                            + "\\.recovery\\.strategy\\."
+                            + "(CRASH|TIMEOUT|NETWORK|DEPENDENCY|UNKNOWN)"
+            );
 
     public PhoenixConfiguration load(Path path)
             throws IOException {
 
-        Objects.requireNonNull(
-                path,
-                "Configuration path must not be null"
-        );
+        Objects.requireNonNull(path);
 
         Properties properties = new Properties();
 
@@ -75,12 +74,10 @@ public final class ConfigurationLoader {
         return load(properties);
     }
 
-    public PhoenixConfiguration load(Properties properties) {
+    public PhoenixConfiguration load(
+            Properties properties) {
 
-        Objects.requireNonNull(
-                properties,
-                "Properties must not be null"
-        );
+        Objects.requireNonNull(properties);
 
         validateKeys(properties);
 
@@ -93,19 +90,22 @@ public final class ConfigurationLoader {
                         readDuration(
                                 properties,
                                 "monitoring.heartbeatTimeoutMillis",
-                                defaults.monitoring().heartbeatTimeout()
+                                defaults.monitoring()
+                                        .heartbeatTimeout()
                         ),
 
                         readDuration(
                                 properties,
                                 "monitoring.intervalMillis",
-                                defaults.monitoring().monitoringInterval()
+                                defaults.monitoring()
+                                        .monitoringInterval()
                         ),
 
                         readDuration(
                                 properties,
                                 "monitoring.healthCheckTimeoutMillis",
-                                defaults.monitoring().healthCheckTimeout()
+                                defaults.monitoring()
+                                        .healthCheckTimeout()
                         )
                 );
 
@@ -115,19 +115,22 @@ public final class ConfigurationLoader {
                         readInt(
                                 properties,
                                 "recovery.verification.maxAttempts",
-                                defaults.verification().maxAttempts()
+                                defaults.verification()
+                                        .maxAttempts()
                         ),
 
                         readDuration(
                                 properties,
                                 "recovery.verification.retryDelayMillis",
-                                defaults.verification().retryDelay()
+                                defaults.verification()
+                                        .retryDelay()
                         ),
 
                         readDuration(
                                 properties,
                                 "recovery.verification.timeoutMillis",
-                                defaults.verification().verificationTimeout()
+                                defaults.verification()
+                                        .verificationTimeout()
                         )
                 );
 
@@ -137,13 +140,15 @@ public final class ConfigurationLoader {
                         readInt(
                                 properties,
                                 "circuitBreaker.failureThreshold",
-                                defaults.circuitBreaker().failureThreshold()
+                                defaults.circuitBreaker()
+                                        .failureThreshold()
                         ),
 
                         readDuration(
                                 properties,
                                 "circuitBreaker.openDurationMillis",
-                                defaults.circuitBreaker().openDuration()
+                                defaults.circuitBreaker()
+                                        .openDuration()
                         )
                 );
 
@@ -181,14 +186,28 @@ public final class ConfigurationLoader {
                         readInt(
                                 properties,
                                 "logging.eventStoreCapacity",
-                                defaults.logging().eventStoreCapacity()
+                                defaults.logging()
+                                        .eventStoreCapacity()
+                        )
+                );
+
+        RecoveryConfiguration recovery =
+                new RecoveryConfiguration(
+
+                        readDuration(
+                                properties,
+                                "recovery.cooldownMillis",
+                                defaults.recovery().cooldown()
                         )
                 );
 
         RecoveryPolicy recoveryPolicy =
-                readRecoveryPolicy(properties);
+                readRecoveryPolicy(
+                        properties,
+                        defaults.recoveryPolicy()
+                );
 
-        ServiceRecoveryPolicies serviceRecoveryPolicies =
+        ServiceRecoveryPolicies servicePolicies =
                 readServiceRecoveryPolicies(properties);
 
         PhoenixConfiguration configuration =
@@ -199,7 +218,8 @@ public final class ConfigurationLoader {
                         retry,
                         logging,
                         recoveryPolicy,
-                        serviceRecoveryPolicies
+                        servicePolicies,
+                        recovery
                 );
 
         ConfigurationValidator.validate(configuration);
@@ -209,9 +229,10 @@ public final class ConfigurationLoader {
 
     private void validateKeys(Properties properties) {
 
-        for (var entry : properties.entrySet()) {
+        for (Map.Entry<Object, Object> entry
+                : properties.entrySet()) {
 
-            if (!(entry.getKey() instanceof String)
+            if (!(entry.getKey() instanceof String key)
                     || !(entry.getValue() instanceof String)) {
 
                 throw new IllegalArgumentException(
@@ -222,20 +243,109 @@ public final class ConfigurationLoader {
 
         for (String key : properties.stringPropertyNames()) {
 
-            if (SUPPORTED_KEYS.contains(key)) {
+            if (!SUPPORTED_KEYS.contains(key)
+                    && !SERVICE_POLICY_PATTERN
+                    .matcher(key)
+                    .matches()) {
+
+                throw new IllegalArgumentException(
+                        "Unknown configuration property: " + key
+                );
+            }
+        }
+    }
+
+    private RecoveryPolicy readRecoveryPolicy(
+            Properties properties,
+            RecoveryPolicy defaults) {
+
+        Map<FailureType, RecoveryAction> overrides =
+                new EnumMap<>(FailureType.class);
+
+        for (FailureType failureType
+                : FailureType.values()) {
+
+            String key =
+                    "recovery.strategy."
+                            + failureType.name();
+
+            String value = properties.getProperty(key);
+
+            if (value != null) {
+
+                overrides.put(
+                        failureType,
+                        readAction(key, value)
+                );
+            }
+        }
+
+        return defaults.withOverrides(overrides);
+    }
+
+    private ServiceRecoveryPolicies readServiceRecoveryPolicies(
+            Properties properties) {
+
+        Map<String, Map<FailureType, RecoveryAction>>
+                groupedPolicies = new HashMap<>();
+
+        for (String key : properties.stringPropertyNames()) {
+
+            Matcher matcher =
+                    SERVICE_POLICY_PATTERN.matcher(key);
+
+            if (!matcher.matches()) {
 
                 continue;
             }
 
-            if (key.startsWith(SERVICE_PREFIX)) {
+            String serviceId = matcher.group(1);
 
-                parseServicePolicyKey(key);
+            FailureType failureType =
+                    FailureType.valueOf(matcher.group(2));
 
-                continue;
-            }
+            RecoveryAction action =
+                    readAction(
+                            key,
+                            properties.getProperty(key)
+                    );
+
+            groupedPolicies.computeIfAbsent(
+                    serviceId,
+                    id -> new EnumMap<>(FailureType.class)
+            ).put(failureType, action);
+        }
+
+        Map<String, RecoveryPolicy> policies =
+                new HashMap<>();
+
+        groupedPolicies.forEach(
+                (serviceId, actions) ->
+                        policies.put(
+                                serviceId,
+                                new RecoveryPolicy(actions)
+                        )
+        );
+
+        return new ServiceRecoveryPolicies(policies);
+    }
+
+    private RecoveryAction readAction(
+            String key,
+            String value) {
+
+        try {
+
+            return RecoveryAction.valueOf(
+                    value.trim().toUpperCase(Locale.ROOT)
+            );
+
+        } catch (IllegalArgumentException exception) {
 
             throw new IllegalArgumentException(
-                    "Unknown configuration property: " + key
+                    "Invalid recovery action for " + key
+                            + ": " + value,
+                    exception
             );
         }
     }
@@ -259,7 +369,8 @@ public final class ConfigurationLoader {
         } catch (NumberFormatException exception) {
 
             throw new IllegalArgumentException(
-                    "Invalid integer for configuration property: " + key,
+                    "Invalid integer for " + key
+                            + ": " + value,
                     exception
             );
         }
@@ -279,172 +390,17 @@ public final class ConfigurationLoader {
 
         try {
 
-            long milliseconds =
-                    Long.parseLong(value.trim());
+            return Duration.ofMillis(
+                    Long.parseLong(value.trim())
+            );
 
-            Duration duration =
-                    Duration.ofMillis(milliseconds);
-
-            duration.toNanos();
-
-            return duration;
-
-        } catch (NumberFormatException | ArithmeticException exception) {
+        } catch (NumberFormatException exception) {
 
             throw new IllegalArgumentException(
-                    "Invalid duration for configuration property: " + key,
+                    "Invalid duration for " + key
+                            + ": " + value,
                     exception
             );
         }
-    }
-
-    private RecoveryPolicy readRecoveryPolicy(
-            Properties properties) {
-
-        Map<FailureType, RecoveryAction> overrides =
-                new EnumMap<>(FailureType.class);
-
-        for (FailureType failureType : FailureType.values()) {
-
-            String key =
-                    "recovery.strategy." + failureType.name();
-
-            String value = properties.getProperty(key);
-
-            if (value != null) {
-
-                overrides.put(
-                        failureType,
-                        parseRecoveryAction(key, value)
-                );
-            }
-        }
-
-        return RecoveryPolicy.defaults()
-                .withOverrides(overrides);
-    }
-
-    private ServiceRecoveryPolicies readServiceRecoveryPolicies(
-            Properties properties) {
-
-        Map<String, Map<FailureType, RecoveryAction>>
-                groupedPolicies = new HashMap<>();
-
-        for (String key : properties.stringPropertyNames()) {
-
-            if (!key.startsWith(SERVICE_PREFIX)) {
-
-                continue;
-            }
-
-            ServicePolicyKey parsedKey =
-                    parseServicePolicyKey(key);
-
-            RecoveryAction action =
-                    parseRecoveryAction(
-                            key,
-                            properties.getProperty(key)
-                    );
-
-            groupedPolicies.computeIfAbsent(
-                    parsedKey.serviceId(),
-                    id -> new EnumMap<>(FailureType.class)
-            ).put(
-                    parsedKey.failureType(),
-                    action
-            );
-        }
-
-        Map<String, RecoveryPolicy> policies =
-                new HashMap<>();
-
-        groupedPolicies.forEach(
-                (serviceId, actions) ->
-                        policies.put(
-                                serviceId,
-                                new RecoveryPolicy(actions)
-                        )
-        );
-
-        return new ServiceRecoveryPolicies(policies);
-    }
-
-    private RecoveryAction parseRecoveryAction(
-            String key,
-            String value) {
-
-        try {
-
-            return RecoveryAction.valueOf(
-                    value.trim()
-                            .toUpperCase(Locale.ROOT)
-            );
-
-        } catch (IllegalArgumentException exception) {
-
-            throw new IllegalArgumentException(
-                    "Invalid recovery action for property: " + key,
-                    exception
-            );
-        }
-    }
-
-    private ServicePolicyKey parseServicePolicyKey(
-            String key) {
-
-        int separatorIndex =
-                key.indexOf(
-                        STRATEGY_SEPARATOR,
-                        SERVICE_PREFIX.length()
-                );
-
-        if (separatorIndex < 0) {
-
-            throw new IllegalArgumentException(
-                    "Invalid service recovery property: " + key
-            );
-        }
-
-        String serviceId =
-                key.substring(
-                        SERVICE_PREFIX.length(),
-                        separatorIndex
-                );
-
-        if (!SERVICE_ID_PATTERN.matcher(serviceId).matches()) {
-
-            throw new IllegalArgumentException(
-                    "Invalid service ID in property: " + key
-            );
-        }
-
-        String failureTypeValue =
-                key.substring(
-                        separatorIndex
-                                + STRATEGY_SEPARATOR.length()
-                );
-
-        try {
-
-            FailureType failureType =
-                    FailureType.valueOf(failureTypeValue);
-
-            return new ServicePolicyKey(
-                    serviceId,
-                    failureType
-            );
-
-        } catch (IllegalArgumentException exception) {
-
-            throw new IllegalArgumentException(
-                    "Invalid failure type in property: " + key,
-                    exception
-            );
-        }
-    }
-
-    private record ServicePolicyKey(
-            String serviceId,
-            FailureType failureType) {
     }
 }

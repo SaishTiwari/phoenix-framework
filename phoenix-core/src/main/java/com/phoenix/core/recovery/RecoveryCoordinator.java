@@ -11,16 +11,18 @@ import java.time.Duration;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
 
 public final class RecoveryCoordinator {
 
     private final ServiceRegistry registry;
-
     private final RecoveryEngine recoveryEngine;
-
     private final RecoveryTracker recoveryTracker;
 
     private final Set<String> activeRecoveries =
+            ConcurrentHashMap.newKeySet();
+
+    private final Set<String> activeOperations =
             ConcurrentHashMap.newKeySet();
 
     public RecoveryCoordinator(
@@ -31,9 +33,7 @@ public final class RecoveryCoordinator {
                 registry,
                 recoveryEngine,
                 new RecoveryTracker(
-                        new RecoveryConfiguration(
-                                Duration.ZERO
-                        )
+                        new RecoveryConfiguration(Duration.ZERO)
                 )
         );
     }
@@ -43,32 +43,21 @@ public final class RecoveryCoordinator {
             RecoveryEngine recoveryEngine,
             RecoveryTracker recoveryTracker) {
 
-        this.registry = Objects.requireNonNull(
-                registry,
-                "Service registry must not be null"
-        );
+        this.registry = Objects.requireNonNull(registry);
 
-        this.recoveryEngine = Objects.requireNonNull(
-                recoveryEngine,
-                "Recovery engine must not be null"
-        );
+        this.recoveryEngine =
+                Objects.requireNonNull(recoveryEngine);
 
-        this.recoveryTracker = Objects.requireNonNull(
-                recoveryTracker,
-                "Recovery tracker must not be null"
-        );
+        this.recoveryTracker =
+                Objects.requireNonNull(recoveryTracker);
     }
 
     public RecoveryResult coordinate(
             FailureEvent failureEvent) {
 
-        Objects.requireNonNull(
-                failureEvent,
-                "Failure event must not be null"
-        );
+        Objects.requireNonNull(failureEvent);
 
-        String serviceId =
-                failureEvent.getServiceId();
+        String serviceId = failureEvent.getServiceId();
 
         if (Thread.currentThread().isInterrupted()) {
 
@@ -78,7 +67,7 @@ public final class RecoveryCoordinator {
             );
         }
 
-        if (!activeRecoveries.add(serviceId)) {
+        if (!activeOperations.add(serviceId)) {
 
             recoveryTracker.recordDuplicateRejection(
                     serviceId
@@ -86,9 +75,11 @@ public final class RecoveryCoordinator {
 
             return rejected(
                     serviceId,
-                    "Recovery already in progress"
+                    "Recovery already in progress or lifecycle operation active"
             );
         }
+
+        activeRecoveries.add(serviceId);
 
         try {
 
@@ -160,18 +151,59 @@ public final class RecoveryCoordinator {
         } finally {
 
             activeRecoveries.remove(serviceId);
+
+            activeOperations.remove(serviceId);
         }
+    }
+
+    public boolean executeLifecycleOperation(
+            String serviceId,
+            BooleanSupplier operation) {
+
+        Objects.requireNonNull(serviceId);
+        Objects.requireNonNull(operation);
+
+        if (serviceId.isBlank()) {
+
+            throw new IllegalArgumentException(
+                    "Service ID must not be blank"
+            );
+        }
+
+        if (Thread.currentThread().isInterrupted()) {
+
+            return false;
+        }
+
+        if (!activeOperations.add(serviceId)) {
+
+            return false;
+        }
+
+        try {
+
+            return operation.getAsBoolean();
+
+        } finally {
+
+            activeOperations.remove(serviceId);
+        }
+    }
+
+    public boolean isOperationInProgress(
+            String serviceId) {
+
+        return activeOperations.contains(
+                Objects.requireNonNull(serviceId)
+        );
     }
 
     public boolean isRecoveryInProgress(
             String serviceId) {
 
-        Objects.requireNonNull(
-                serviceId,
-                "Service ID must not be null"
+        return activeRecoveries.contains(
+                Objects.requireNonNull(serviceId)
         );
-
-        return activeRecoveries.contains(serviceId);
     }
 
     public int getActiveRecoveryCount() {
@@ -182,9 +214,7 @@ public final class RecoveryCoordinator {
     public RecoveryStatistics getStatistics(
             String serviceId) {
 
-        return recoveryTracker.getStatistics(
-                serviceId
-        );
+        return recoveryTracker.getStatistics(serviceId);
     }
 
     public RecoveryTracker getRecoveryTracker() {
