@@ -77,9 +77,9 @@ For a detailed technical explanation of Phoenix's internal design, monitoring li
 After installing Phoenix into your local Maven repository, add the following dependency to your application:
 
     <dependency>
-        <groupId>com.phoenix</groupId>
+        <groupId>io.github.saishtiwari</groupId>
         <artifactId>phoenix-core</artifactId>
-        <version>1.0.0-SNAPSHOT</version>
+        <version>1.0.1</version>
     </dependency>
 
 ## Project Structure
@@ -99,7 +99,7 @@ After installing Phoenix into your local Maven repository, add the following dep
 
 Run the complete automated demonstration from the repository root:
 
-    java -cp "phoenix-core/target/phoenix-core-1.0.0-SNAPSHOT.jar:phoenix-demo-service/target/phoenix-demo-service-1.0.0-SNAPSHOT.jar" com.phoenix.demo.DemoScenarioApplication ALL
+    java -cp "phoenix-core/target/phoenix-core-1.0.1.jar:phoenix-demo-service/target/phoenix-demo-service-1.0.1.jar" com.phoenix.demo.DemoScenarioApplication ALL
 
 For Windows, replace the classpath separator `:` with `;`.
 

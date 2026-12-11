@@ -47,5 +47,5 @@ jobs:
 
       - name: Verify license inclusion
         run: |
-          unzip -p phoenix-core/target/phoenix-core-1.0.0-SNAPSHOT.jar META-INF/LICENSE | cmp - LICENSE
-          unzip -p phoenix-demo-service/target/phoenix-demo-service-1.0.0-SNAPSHOT.jar META-INF/LICENSE | cmp - LICENSE
+          unzip -p phoenix-core/target/phoenix-core-1.0.1.jar META-INF/LICENSE | cmp - LICENSE
+          unzip -p phoenix-demo-service/target/phoenix-demo-service-1.0.1.jar META-INF/LICENSE | cmp - LICENSE
