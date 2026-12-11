@@ -1,5 +1,11 @@
 # Phoenix Framework
 
+[![Phoenix CI](https://github.com/SaishTiwari/phoenix-framework/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/SaishTiwari/phoenix-framework/actions/workflows/ci.yml)
+![Java](https://img.shields.io/badge/Java-21-orange)
+![Maven](https://img.shields.io/badge/Maven-3.9%2B-blue)
+[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/SaishTiwari/phoenix-framework?include_prereleases)](https://github.com/SaishTiwari/phoenix-framework/releases)
+
 **A lightweight, policy-driven Java framework for transparent self-healing and automated fault recovery in distributed systems.**
 
 Phoenix enables Java applications to detect service disruptions, classify failures, perform automated recovery and maintain operational resilience through configurable policies and transparent decision-making.
