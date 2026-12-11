@@ -28,6 +28,8 @@ Phoenix brings these capabilities together within a modular Java framework, with
 
 ## Architecture
 
+For a detailed technical explanation of Phoenix's internal design, monitoring lifecycle, recovery mechanisms and architectural limitations, see the [Architecture Documentation](docs/ARCHITECTURE.md).
+
     Registered Services
             |
     Service Registry
@@ -142,6 +144,8 @@ Phoenix is a functional research and experimental framework with extensive autom
 It is currently intended for development, research and experimentation rather than production-critical deployments.
 
 ## Contributions and Collaboration
+
+Please read our [Contribution Guidelines](CONTRIBUTING.md) before submitting contributions.
 
 Technical discussions, architectural suggestions, feedback and research collaborations are welcome.
 
