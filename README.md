@@ -1,6 +1,7 @@
 # Phoenix Framework
 
 [![Phoenix CI](https://github.com/SaishTiwari/phoenix-framework/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/SaishTiwari/phoenix-framework/actions/workflows/ci.yml)
+[![Maven Central](https://img.shields.io/maven-central/v/io.github.saishtiwari/phoenix-core)](https://central.sonatype.com/artifact/io.github.saishtiwari/phoenix-core)
 ![Java](https://img.shields.io/badge/Java-21-orange)
 ![Maven](https://img.shields.io/badge/Maven-3.9%2B-blue)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
@@ -62,25 +63,86 @@ For a detailed technical explanation of Phoenix's internal design, monitoring li
 
 ### Requirements
 
-- Java 21
+- Java 21 or later
 - Apache Maven 3.9+
-- Git
 
-### Installation
+### Installation from Maven Central
 
-    git clone https://github.com/SaishTiwari/phoenix-framework.git
-    cd phoenix-framework
-    mvn clean install
+Phoenix is publicly available on
+[Maven Central](https://central.sonatype.com/artifact/io.github.saishtiwari/phoenix-core).
 
-### Maven Dependency
+Add the following dependency to your project's `pom.xml`:
 
-After installing Phoenix into your local Maven repository, add the following dependency to your application:
+```xml
+<dependency>
+    <groupId>io.github.saishtiwari</groupId>
+    <artifactId>phoenix-core</artifactId>
+    <version>1.0.1</version>
+</dependency>
+```
 
-    <dependency>
-        <groupId>io.github.saishtiwari</groupId>
-        <artifactId>phoenix-core</artifactId>
-        <version>1.0.1</version>
-    </dependency>
+No additional repository configuration, manual JAR downloads
+or local installation of Phoenix is required.
+
+### Gradle
+
+```groovy
+implementation 'io.github.saishtiwari:phoenix-core:1.0.1'
+```
+
+### Quick Start
+
+```java
+import com.phoenix.core.PhoenixFramework;
+
+public class Application {
+
+    public static void main(String[] args) throws Exception {
+
+        try (PhoenixFramework phoenix = new PhoenixFramework()) {
+
+            phoenix.registerService(
+                    "payment-1",
+                    "payment-service",
+                    "localhost",
+                    8081
+            );
+
+            phoenix.recordHeartbeat("payment-1");
+
+            String result = phoenix.executeResilient(
+                    "payment-1",
+                    () -> "Operation completed successfully",
+                    exception -> true,
+                    exception -> true
+            );
+
+            System.out.println(result);
+        }
+    }
+}
+```
+
+This example demonstrates framework initialization,
+service registration, heartbeat recording and resilient execution.
+It does not require a running payment service.
+
+For continuous monitoring of running services, call
+`phoenix.start()` after registering your services.
+
+For real operations, configure retry and failure predicates
+according to the application's error handling and idempotency requirements.
+
+### Building from Source
+
+For contributors and developers who want to modify Phoenix
+or run the distributed demonstration:
+
+```bash
+git clone https://github.com/SaishTiwari/phoenix-framework.git
+cd phoenix-framework
+mvn clean install
+```
 
 ## Project Structure
 
@@ -123,6 +185,26 @@ For Windows, replace the classpath separator `:` with `;`.
 | Controlled Scenarios Passed | 6/6 |
 
 Phoenix has also been integrated into an independent Spring Boot commerce application, demonstrating automated failure detection, payment service failover and restoration of normal routing.
+
+### Independent Maven Central Validation
+
+Version 1.0.1 was published to Maven Central on December 10, 2026.
+
+The published library was independently downloaded into a
+fresh Maven repository, compiled into a standalone Java application
+and successfully executed without access to the Phoenix source code.
+
+Verified capabilities:
+
+- External dependency resolution
+- Framework initialization
+- Service registration
+- Heartbeat recording
+- Resilient execution
+- Runtime loading from the published Maven Central JAR
+
+This integration smoke test complements the framework's
+existing automated tests and controlled recovery experiments.
 
 ## Design Principles
 
