@@ -1,0 +1,51 @@
+name: Phoenix CI
+
+on:
+  push:
+    branches:
+      - main
+
+  pull_request:
+    branches:
+      - main
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+
+    name: Build and Test Phoenix
+
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 15
+
+    steps:
+
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Configure Java 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Verify Java and Maven
+        run: |
+          java -version
+          mvn -version
+
+      - name: Build and run automated tests
+        run: mvn --batch-mode --no-transfer-progress clean install
+
+      - name: Verify license inclusion
+        run: |
+          unzip -p phoenix-core/target/phoenix-core-1.0.0-SNAPSHOT.jar META-INF/LICENSE | cmp - LICENSE
+          unzip -p phoenix-demo-service/target/phoenix-demo-service-1.0.0-SNAPSHOT.jar META-INF/LICENSE | cmp - LICENSE
