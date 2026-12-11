@@ -7,9 +7,9 @@
 
     <modelVersion>4.0.0</modelVersion>
 
-    <groupId>com.phoenix</groupId>
+    <groupId>io.github.saishtiwari</groupId>
     <artifactId>phoenix-framework</artifactId>
-    <version>1.0.0-SNAPSHOT</version>
+    <version>1.0.1</version>
     <packaging>pom</packaging>
 
     <name>Phoenix Framework</name>
@@ -29,6 +29,26 @@
             <distribution>repo</distribution>
         </license>
     </licenses>
+
+
+    <developers>
+        <developer>
+            <id>saishtiwari</id>
+            <name>Saish Tiwari</name>
+            <url>https://github.com/SaishTiwari</url>
+            <roles>
+                <role>Author</role>
+                <role>Maintainer</role>
+            </roles>
+        </developer>
+    </developers>
+
+    <scm>
+        <connection>scm:git:https://github.com/SaishTiwari/phoenix-framework.git</connection>
+        <developerConnection>scm:git:ssh://git@github.com/SaishTiwari/phoenix-framework.git</developerConnection>
+        <url>https://github.com/SaishTiwari/phoenix-framework</url>
+        <tag>v1.0.1</tag>
+    </scm>
 
     <modules>
         <module>phoenix-core</module>
@@ -58,5 +78,36 @@
             </resource>
         </resources>
     </build>
+
+
+    <profiles>
+        <profile>
+            <id>central-release</id>
+
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-gpg-plugin</artifactId>
+                        <version>3.2.8</version>
+
+                        <configuration>
+                            <bestPractices>true</bestPractices>
+                        </configuration>
+
+                        <executions>
+                            <execution>
+                                <id>sign-artifacts</id>
+                                <phase>verify</phase>
+                                <goals>
+                                    <goal>sign</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 
 </project>

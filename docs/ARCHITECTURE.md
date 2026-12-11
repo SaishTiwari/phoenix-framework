@@ -739,7 +739,7 @@ Run the complete controlled demonstration from the
 repository root after building:
 
 ```bash
-java -cp "phoenix-core/target/phoenix-core-1.0.0-SNAPSHOT.jar:phoenix-demo-service/target/phoenix-demo-service-1.0.0-SNAPSHOT.jar" com.phoenix.demo.DemoScenarioApplication ALL
+java -cp "phoenix-core/target/phoenix-core-1.0.1.jar:phoenix-demo-service/target/phoenix-demo-service-1.0.1.jar" com.phoenix.demo.DemoScenarioApplication ALL
 ```
 
 For Windows, replace the classpath separator with a semicolon.
