@@ -16,6 +16,8 @@
     <artifactId>phoenix-core</artifactId>
     <packaging>jar</packaging>
 
+    <name>Phoenix Core</name>
+
     <dependencies>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
